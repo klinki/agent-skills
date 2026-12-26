@@ -1,91 +1,94 @@
-[CmdletBinding()]
+# Run without arguments to inspect links. Use -Name or -All to install missing skills.
+[CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Inspect')]
 param(
-    [Parameter(Mandatory = $true, Position = 0)]
-    [string]$Name
+    [Parameter(ParameterSetName = 'Single', Mandatory, Position = 0)]
+    [string]$Name,
+    [Parameter(ParameterSetName = 'All', Mandatory)]
+    [switch]$All,
+    [Parameter(ParameterSetName = 'Inspect')]
+    [switch]$Status,
+    [switch]$IncludeAgents,
+    [string]$UserRoot = $HOME
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Test-IsAdministrator {
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+function Get-InstallationState([string]$Source, [string]$Destination) {
+    $item = Get-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+    if (!$item) { return 'Missing' }
+    if ($item.LinkType -in 'SymbolicLink', 'Junction') {
+        $target = [string]@($item.Target)[0]
+        if (!$target) { return 'Unknown link' }
+        if (![IO.Path]::IsPathRooted($target)) {
+            $target = Join-Path (Split-Path -Parent $Destination) $target
+        }
+        if ([IO.Path]::GetFullPath($target) -eq $Source) { return 'Linked' }
+        return 'Other link'
+    }
+    if ($item.LinkType) { return 'Other link' }
+    if (Test-Path -LiteralPath $Source -PathType Container) {
+        if (!$item.PSIsContainer) { return 'Conflict' }
+        $Source = Join-Path $Source 'SKILL.md'
+        $Destination = Join-Path $Destination 'SKILL.md'
+    }
+    if (!(Test-Path -LiteralPath $Destination -PathType Leaf)) { return 'Conflict' }
+    if ((Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Destination).Hash) {
+        return 'Matching file'
+    }
+    return 'Divergent file'
 }
 
-function Resolve-FullPath {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Path
-    )
-
-    return [System.IO.Path]::GetFullPath($Path)
+$skills = @(Get-ChildItem -LiteralPath $PSScriptRoot -Directory | Where-Object {
+    Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') -PathType Leaf
+})
+if ($Name) {
+    $skills = @($skills | Where-Object Name -eq $Name)
+    if (!$skills.Count) { throw "Unknown skill '$Name'." }
 }
 
-$skillPath = Resolve-FullPath (Join-Path -Path $PSScriptRoot -ChildPath $Name)
-
-if (-not (Test-Path -LiteralPath $skillPath -PathType Container)) {
-    throw "Skill '$Name' was not found at '$skillPath'."
+$inspect = !($All -or $Name)
+$entries = foreach ($skill in $skills) {
+    $text = Get-Content -LiteralPath (Join-Path $skill.FullName 'SKILL.md') -Raw
+    foreach ($match in [regex]::Matches($text, '\]\(((?:references|templates)/[^)]+)\)')) {
+        $path = Join-Path $skill.FullName $match.Groups[1].Value
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing resource '$path'." }
+    }
+    [pscustomobject]@{
+        Source = $skill.FullName
+        Destination = Join-Path $UserRoot ".agents/skills/$($skill.Name)"
+    }
 }
 
-$globalSkillsDir = Resolve-FullPath (Join-Path -Path $HOME -ChildPath '.agents\skills')
-$linkPath = Resolve-FullPath (Join-Path -Path $globalSkillsDir -ChildPath $Name)
-
-if (-not (Test-IsAdministrator)) {
-    $argumentList = @(
-        '-NoProfile'
-        '-ExecutionPolicy'
-        'Bypass'
-        '-File'
-        "`"$PSCommandPath`""
-        "`"$Name`""
-    )
-
-    Write-Host "Requesting administrator permissions..."
-    try {
-        $process = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentList -Wait -PassThru
+if ($inspect -or $IncludeAgents) {
+    $source = Join-Path $PSScriptRoot 'AGENTS.md'
+    if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing '$source'." }
+    foreach ($profileName in '.codex', '.codex_work') {
+        $entries = @($entries) + [pscustomobject]@{
+            Source = $source
+            Destination = Join-Path $UserRoot "$profileName/AGENTS.md"
+        }
     }
-    catch {
-        throw 'Administrator approval is required to create the symbolic link.'
-    }
-
-    if ($process.ExitCode -ne 0) {
-        throw "Elevated PowerShell exited with code $($process.ExitCode)."
-    }
-
-    return
 }
 
-if (-not (Test-Path -LiteralPath $globalSkillsDir -PathType Container)) {
-    New-Item -ItemType Directory -Path $globalSkillsDir -Force | Out-Null
+foreach ($entry in $entries) {
+    $destination = $entry.Destination
+    $state = Get-InstallationState $entry.Source $destination
+    if (!$inspect -and $state -eq 'Missing' -and $PSCmdlet.ShouldProcess($destination, 'Create link')) {
+        $parent = Split-Path -Parent $destination
+        [void][IO.Directory]::CreateDirectory($parent)
+        try {
+            New-Item -ItemType SymbolicLink -Path $destination -Target $entry.Source -ErrorAction Stop | Out-Null
+        }
+        catch {
+            # Directory junctions work on Windows without symbolic link privileges.
+            if ($env:OS -ne 'Windows_NT' -or !(Test-Path -LiteralPath $entry.Source -PathType Container)) {
+                throw
+            }
+            New-Item -ItemType Junction -Path $destination -Target $entry.Source | Out-Null
+        }
+        $state = Get-InstallationState $entry.Source $destination
+        if ($state -ne 'Linked') { throw "Could not verify '$destination'." }
+    }
+    [pscustomobject]@{ State = $state; Destination = $destination; Source = $entry.Source }
 }
-
-if (Test-Path -LiteralPath $linkPath) {
-    $existingItem = Get-Item -LiteralPath $linkPath -Force
-    $linkTypeProperty = $existingItem.PSObject.Properties['LinkType']
-
-    if ($null -eq $linkTypeProperty -or $linkTypeProperty.Value -ne 'SymbolicLink') {
-        throw "Path '$linkPath' already exists and is not a symbolic link."
-    }
-
-    $targetProperty = $existingItem.PSObject.Properties['Target']
-    if ($null -eq $targetProperty -or [string]::IsNullOrWhiteSpace([string]$targetProperty.Value)) {
-        throw "Symbolic link '$linkPath' exists, but its target could not be determined."
-    }
-
-    $existingTarget = $targetProperty.Value
-    if ($existingTarget -is [Array]) {
-        $existingTarget = $existingTarget[0]
-    }
-
-    $existingTargetPath = Resolve-FullPath $existingTarget
-    if ($existingTargetPath -eq $skillPath) {
-        Write-Host "Symbolic link already exists: '$linkPath' -> '$skillPath'"
-        return
-    }
-
-    throw "Symbolic link '$linkPath' already points to '$existingTargetPath'."
-}
-
-New-Item -ItemType SymbolicLink -Path $linkPath -Target $skillPath | Out-Null
-Write-Host "Created symbolic link: '$linkPath' -> '$skillPath'"

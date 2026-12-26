@@ -1,36 +1,27 @@
 ---
-name: Code Review Protocol
-description: Workflow for producing feature-scoped code reviews and addressing review feedback with checklist-based tracking.
-triggers:
-  - "review this code"
-  - "perform code review"
-  - "fix review feedback"
-  - "address review comments"
+name: code-review
+description: Review code, diffs or pull requests for concrete defects, or evaluate and address existing review comments when requested.
 ---
 
-# Execution Protocol: Code Review
+# Code review
 
-When functioning as a code reviewer, or when asked to address existing review feedback, use the workflows below.
+## Reviewing
 
-## Reviewer Workflow
+Default to a read-only review. Inspect the requested scope, baseline, surrounding callers and relevant tests. Use a specification if available. A review needs no feature folder. Report in the conversation unless a saved review or external submission is requested or required by the project. Get permission before posting externally.
 
-1. Identify the relevant feature specification in `/docs/features/`.
-2. Create a new review file in `/docs/features/{feature}/reviews/` using:
-   `YYYY-MM-DD-{feature}-review.md`
-3. Verify implementation against the feature acceptance criteria.
-4. Capture issues with severity and clear reproduction/impact details.
-5. Add a "Repair Checklist" section with actionable checklist items.
+Prioritize correctness, data integrity, security, privacy, concurrency, resource lifetime, error recovery and compatibility. Flag performance, coverage and maintenance problems when they have concrete impact. Exclude speculative concerns, style preferences and unrelated pre-existing defects.
 
-## Coder Workflow (Addressing Review Feedback)
+Lead with findings ordered by severity. For each, locate the relevant file and lines, identify the triggering condition, explain the observable impact and show how the change introduces or exposes it. Suggest a focused correction or regression check where useful.
 
-1. Open the specific review file in `/docs/features/{feature}/reviews/`.
-2. Read the issues and assumptions sections first.
-3. Execute the "Repair Checklist" item by item.
-4. As each item is completed, change `[ ]` to `[x]` in the review file.
-5. Do not close the task until all checklist items are marked `[x]`.
+- **Critical** — Data loss, severe exposure or catastrophic failure.
+- **High** — Significant regression in a common flow.
+- **Medium** — Reproducible defect under narrower conditions.
+- **Low** — Minor actionable problem with demonstrable impact.
 
-## Output Expectations
+If no actionable issues are found, say so. Identify checks performed, material gaps and unresolved questions. Use the [review template](templates/review.md) for a requested report when the project has no preferred format.
 
-- Reviews should be specific, verifiable, and tied to acceptance criteria.
-- Feedback should prioritize correctness and regression risk before style concerns.
-- Repair checklist items should be testable and unambiguous.
+## Addressing feedback
+
+Check each claim independently against current code and requirements. When asked to repair findings, fix valid in-scope issues and verify them. Keep feedback traceable to its original comment. Explain incorrect, obsolete or duplicate findings. Identify deferred or blocked items and the decision or dependency needed.
+
+For formal tracking, record each item as resolved, declined, deferred or blocked with evidence. Mark only verified repairs complete. Permission to edit code alone does not authorize posting replies or resolving remote threads.

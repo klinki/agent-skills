@@ -1,43 +1,24 @@
 ---
 name: markdown-documentation
-description: >
-  Write and edit Markdown documentation using GitHub Flavored Markdown. Use for
-  READMEs, docs pages, wiki content, and any task that creates or changes
-  Markdown structure such as tables, lists, links, images, Mermaid diagrams, or
-  code blocks.
+description: Write or edit Markdown documentation, READMEs and wiki pages, including GitHub Flavored Markdown formatting and diagrams.
 metadata:
-  version: "2.0"
+  version: "3.0"
 ---
 
-# Markdown Documentation
+# Markdown documentation
 
-## Reference Loading Rules
+Follow the surrounding document and its renderer. Default to GitHub Flavored Markdown. Handle ordinary headings, lists, links and code blocks directly.
 
-Before editing a Markdown construct, MUST load the matching reference file.
+Lead with what the reader needs. Use concrete examples, explain consequential decisions and remove repetition. Check commands and claims against the implementation. Preserve unrelated text.
 
-- Tables: [references/tables.md](references/tables.md)
-- Lists: [references/lists.md](references/lists.md)
-- Links and images: [references/links-and-images.md](references/links-and-images.md)
-- Mermaid diagrams: [references/mermaid-diagrams.md](references/mermaid-diagrams.md)
-- Extended syntax: [references/extended-syntax-github-flavored-markdown.md](references/extended-syntax-github-flavored-markdown.md)
-- Collapsible sections and badges: [references/collapsible-sections.md](references/collapsible-sections.md)
-- Alerts and callouts: [references/alerts-and-callouts.md](references/alerts-and-callouts.md)
+Keep source and rendered output readable. Use a consistent heading hierarchy, descriptive relative links for repository files, useful image alt text and language tags on fenced examples. Align table columns where practical and split overly wide tables.
 
-Load only the references relevant to the current edit.
+## Optional references
 
-## Mandatory Rules
+Consult relevant guidance for unfamiliar syntax, complex layouts or rendering problems.
 
-- Optimize for raw-source readability as well as rendered output.
-- Split wide tables or move detail into bullets when needed.
-- When referencing a file in Markdown prose, use a Markdown link instead of
-  plain quoted or backticked path text.
-- Do not rely on memory when a relevant reference file exists.
+- [Tables](references/tables.md), [lists](references/lists.md) and [text formatting](references/text-formatting.md)
+- [Links and images](references/links-and-images.md) and [extended syntax](references/extended-syntax-github-flavored-markdown.md)
+- [Mermaid diagrams](references/mermaid-diagrams.md), [collapsible sections](references/collapsible-sections.md) and [alerts](references/alerts-and-callouts.md)
 
-## Final Check
-
-Before finishing:
-
-- Re-open edited constructs in raw Markdown.
-- Verify they follow the relevant reference rules.
-- For tables, verify pipe columns are visibly aligned.
-- Verify links and Markdown syntax still work.
+Use the [document template](templates/doc-template.md) when it suits a new page. Check changed links, examples and syntax. Validate complex constructs with the target renderer when available.
